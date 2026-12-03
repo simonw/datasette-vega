@@ -26,6 +26,7 @@ const escapeString = s => (s || '').replace(/"/g, '\\x22').replace(/'/g, '\\x27'
 class DatasetteVega extends Component {
   state = {
     show: false,
+    statusMessage: 'Loading chart data...',
     columns: [],
     mark: null,
     x_column: null,
@@ -73,7 +74,15 @@ class DatasetteVega extends Component {
     window.onpopstate = this.onPopStateChange.bind(this);
     // Load the columns
     let url = this.jsonUrl();
-    fetch(url).then(r => r.json()).then(data => {
+    fetch(url).then(response => {
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      return response.json();
+    }).then(data => {
+      if (!Array.isArray(data)) {
+        throw new Error('Expected an array of chart rows');
+      }
       if (data.length > 1) {
         // Set columns to first item's keys
         const columns = Object.keys(data[0]).map(key => {
@@ -84,6 +93,10 @@ class DatasetteVega extends Component {
             return key;
           }
         });
+        if (columns.length < 2) {
+          this.setState({statusMessage: 'Charting requires at least two columns.'});
+          return;
+        }
         let initialState = {
           columns: columns,
           x_column: columns[0],
@@ -96,11 +109,15 @@ class DatasetteVega extends Component {
           // And show the widget
           initialState.show = true;
         }
-        this.setState(initialState, () => {
+        this.setState({...initialState, statusMessage: null}, () => {
           this.onPopStateChange();
           this.renderGraph();
         });
+      } else {
+        this.setState({statusMessage: 'Charting requires at least two rows.'});
       }
+    }).catch(() => {
+      this.setState({statusMessage: 'Could not load chart data.'});
     });
   }
   serializeState() {
@@ -191,8 +208,11 @@ class DatasetteVega extends Component {
     if (!this.state.show) {
       return <div className="datasette-vega-inactive"><button onClick={this.showChart.bind(this)}>Show charting options</button></div>;
     }
+    if (this.state.statusMessage) {
+      return <p role="status">{this.state.statusMessage}</p>;
+    }
     return (
-      (columns.length > 1) ? <div><form action="" method="GET" id="graphForm" className="datasette-vega">
+      <div><form action="" method="GET" id="graphForm" className="datasette-vega">
         <h3>Charting options</h3>
         <div className="filter-row radio-buttons">
           {this.markOptions.map(option => (
@@ -238,7 +258,7 @@ class DatasetteVega extends Component {
       <div className="datasette-vega-chart" style={{overflow:'auto'}}>
         <div ref={this.chartRef}></div>
       </div>
-      </div> : null
+      </div>
     );
   }
 }
