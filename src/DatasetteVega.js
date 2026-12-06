@@ -26,6 +26,7 @@ const escapeString = s => (s || '').replace(/"/g, '\\x22').replace(/'/g, '\\x27'
 class DatasetteVega extends Component {
   state = {
     show: false,
+    chartStatus: '',
     columns: [],
     mark: null,
     x_column: null,
@@ -164,11 +165,20 @@ class DatasetteVega extends Component {
       encoding: encoding
     }
     if (spec.mark && spec.encoding.x.field && spec.encoding.y.field) {
-      vegaEmbed(this.chartRef.current, spec, {theme: 'quartz', tooltip: true});
+      this.setState({spec, show: true, chartStatus: 'Rendering chart…'});
+      // A change to the options can start a new render before this one finishes.
+      const finish = chartStatus => this.setState(state =>
+        state.spec === spec ? {chartStatus} : null
+      );
+      vegaEmbed(this.chartRef.current, spec, {theme: 'quartz', tooltip: true}).then(
+        () => finish(''),
+        error => {
+          console.error(error);
+          finish('Could not render the chart.');
+        }
+      );
       document.location.hash = '#' + this.serializeState();
       this.props.onFragmentChange && this.props.onFragmentChange();
-      // Add to state so react debug tools can see it (for debugging):
-      this.setState({spec: spec, show: true});
     }
   }
   toggleAxis(ev) {
@@ -236,6 +246,7 @@ class DatasetteVega extends Component {
         </div>
       </form>
       <div className="datasette-vega-chart" style={{overflow:'auto'}}>
+        <div role="status">{this.state.chartStatus}</div>
         <div ref={this.chartRef}></div>
       </div>
       </div> : null
